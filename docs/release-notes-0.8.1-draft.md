@@ -1,6 +1,6 @@
 # 0.8.1 draft: release candidate record
 
-Status: **prepared, not published.** Branch `release/0.8.1` (from `main` at `5d9f4d9`), [PR #11](https://github.com/ABDULMUNAFZ/sudowall/pull/11), not merged. The tarball below is from `f7eb025`, the release commit. Nothing is tagged, published or deployed. The scope is the one decided on 2026-11-04 in [roadmap section 5](roadmap.md#5-decisions): bug fixes only, with the late-approval rule added to the approval fix and the latency-gate scaling left out.
+Status: **prepared, not published.** Branch `release/0.8.1` (from `main` at `5d9f4d9`), [PR #11](https://github.com/ABDULMUNAFZ/sudowall/pull/11), not merged. The tarball below is from `acb1358`, the release commit plus one fix found before the UI check (an approval's Activity sentence; see the commit table). The first candidate, from `f7eb025`, is superseded. Nothing is tagged, published or deployed. The scope is the one decided on 2026-11-04 in [roadmap section 5](roadmap.md#5-decisions): bug fixes only, with the late-approval rule added to the approval fix and the latency-gate scaling left out.
 
 What changed for users is in the CHANGELOG under `## 0.8.1 (prepared, not published)`. This page records how the candidate was built and checked, what was not verified, the UI check for the owner, the release steps and the rollback.
 
@@ -21,35 +21,40 @@ One commit per item. After each: `pnpm build`, `pnpm typecheck`, `pnpm lint` and
 | `7d02db8` | `docs/roadmap.md`: the decisions and the plan for the real-model tests.                                                                                                         | 813    |
 | `eda271d` | `docs/performance.md`: the latency gate is CI-only. A stale sentence removed from the 0.8.0 notes.                                                                              | 813    |
 | `f7eb025` | Release commit: version 0.8.1 in `packages/cli/package.json` and `GATEWAY_VERSION`; CHANGELOG section.                                                                          | 813    |
+| `acb1358` | Activity's sentence for an approval follows how the call ended: a cancel during the approval write no longer reads "You approved it, so it ran."                                | 815    |
 
 `038879e` adds 7 gateway tests (`packages/gateway/test/approvals.test.ts`: within time; undecided gives `SW_APPROVAL_TIMEOUT`; the upstream gets the full timeout after approval; approved after the client cancelled; approved after the session closed, recorded before `session.ended`; a cancel while the approval is written; and the existing cancel test now also checks that a late decision returns `not-pending` and that no upstream cancel is sent). All 7 failed on 0.8.0. It also adds 1 web UI test for the "approved too late" wording.
 
-## Clean run of `f7eb025`
+`acb1358` adds 1 gateway test (`approvals.test.ts`: the cancel during the approval write, through the gateway's own sink chain with the signed ledger and a held second store, then the UI server's feed and incident API) and 1 web UI test (`describe.test.ts`). Before the fix, the feed's approval item had `resultingAction: allow` and no result, so Activity said `You approved it, so it ran.` for a call that never ran. Explain (`/api/incident`) already said `A person approved it in the web-ui. Outcome: cancelled.`, and `sudowall incident` `human approved it in the web-ui; outcome: cancelled`; neither changed. Now the approval item carries the call's `tool.result` outcome and Activity says `You approved it, but the call was cancelled before it finished, so it may not have run.` The ledger cannot tell this cancel from one that came after the call was sent (both are `approval.resolved` `allow`, then `tool.result` `cancelled`), hence "may not have run" and not "never ran". The badge stays `approved` in the allowed colour: that is what the person and the ledger recorded.
 
-On 2026-11-04 (13:25 to 13:28 UTC), in a new worktree of `f7eb025`, Fedora 45 (x86_64), Node.js 24.22.0:
+## Clean run of `acb1358`
+
+On 2026-11-04 (15:28 to 15:31 UTC), in a new worktree of `acb1358`, Fedora 45 (x86_64), Node.js 24.22.0 (the same steps as the first candidate's run of `f7eb025`, 13:25 to 13:28 UTC, 813 passed):
 
 | Step                                                              | Result                                                      |
 | ----------------------------------------------------------------- | ----------------------------------------------------------- |
 | `pnpm install --frozen-lockfile`                                  | exit 0                                                      |
 | `node scripts/check-temp-leaks.mjs snapshot` before the tests     | 1630 matching entries already in `/tmp` (from older runs)   |
-| `pnpm turbo run build typecheck test --force`                     | exit 0; 30 of 30 tasks, 0 cached; 813 passed, 1 skipped     |
+| `pnpm turbo run build typecheck test --force`                     | exit 0; 30 of 30 tasks, 0 cached; 815 passed, 1 skipped     |
 | `node scripts/check-temp-leaks.mjs compare` after the tests       | `nothing new in /tmp`                                       |
 | `pnpm lint`                                                       | exit 0 (ESLint, and Prettier: all files formatted)          |
 | `pnpm run package`                                                | exit 0                                                      |
 | `pnpm smoke:package`                                              | exit 0; 11 `ok` lines, `all smoke checks passed`            |
 | `npm pack`, then `pnpm run package` again and a second `npm pack` | both exit 0; the two tarballs have the same SHA-256 (below) |
 
-The web UI end-to-end tests (Playwright) ran in CI on PR #11, not in this clean run: 8 passed.
+The web UI end-to-end tests (Playwright) ran in CI on PR #11 for `f2f45ac`, not in this clean run: 8 passed. For `acb1358` they run in CI when the branch is pushed.
 
 ## The tarball
 
-`sudowall-0.8.1.tgz`, 322,618 bytes, 21 files (the same file list as 0.8.0).
+`sudowall-0.8.1.tgz`, 322,813 bytes, 21 files (the same file list as 0.8.0; against the `f7eb025` candidate only the web UI bundle's hashed name differs).
 
 | Hash                        | Value                                                                                             |
 | --------------------------- | ------------------------------------------------------------------------------------------------- |
-| SHA-256 (both packs)        | `e813b055b6302b4644cdbcdb0f05b717bd17e2490602ba95e43966df8bd06169`                                |
-| SHA-1 (npm's `shasum`)      | `6a48ceb7e9b5a985f162124bef721084c3fb0ac1`                                                        |
-| SHA-512 (npm's `integrity`) | `sha512-VTumNkp2d3H1JRT5Dy6J5W01Ast8/336hOx4+/Pxwq+JgxFx/POkkC0k3a1PxBOPH2nwweuuubLiiRiiZttJfw==` |
+| SHA-256 (both packs)        | `4630553831fee99bba997c9a0f67b30357ba80313c6ed2eabc732acdcb3fb4bf`                                |
+| SHA-1 (npm's `shasum`)      | `8546f9f3d27d55458d47c2a77a2e898aafe978f0`                                                        |
+| SHA-512 (npm's `integrity`) | `sha512-2QvQ7cJ+ZXINa/9srKST3RqjFNn8YQc1Wjjrcufykv2u+q5srDbX6jl+/xVAGB0vZ++K7lGTjB0rAjhnOorBww==` |
+
+Superseded: the `f7eb025` candidate, `e813b055b6302b4644cdbcdb0f05b717bd17e2490602ba95e43966df8bd06169` (322,618 bytes). Both are kept locally in `release/` (not in git): `sudowall-0.8.1.tgz` with `SHA256SUMS-0.8.1.txt`, and `superseded/sudowall-0.8.1-f7eb025-superseded.tgz` with `superseded/SHA256SUMS-0.8.1-f7eb025.txt`.
 
 On release day, the tarball built from the merged commit should have the same SHA-256 (the CHANGELOG is not in the package). If it does not, record the new hash and the reason before publishing.
 
@@ -70,7 +75,7 @@ The tarball was installed with `npm install <tarball>` into an empty folder, wit
 
 ### Late approvals, end to end from the tarball
 
-The 24.11.0 install was also run through `sudowall wrap` with `@modelcontextprotocol/server-everything` as the upstream, a policy that pauses `echo`, `approvals.pollIntervalMs: 5000`, and a script that sends raw JSON-RPC (so the cancel is exact) and decides through the approval store, as a click in the app does. Five sessions, one call each:
+The checks above were run for both candidates with the same results. For `acb1358`, the 24.11.0 install was also run through `sudowall wrap` with `@modelcontextprotocol/server-everything` as the upstream, a policy that pauses `echo`, `approvals.pollIntervalMs: 5000`, and a script that sends raw JSON-RPC (so the cancel is exact) and decides through the approval store, as a click in the app does. Five sessions, one call each:
 
 | Call                                     | Client saw                                  | Ledger                                                                                   |
 | ---------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -80,11 +85,11 @@ The 24.11.0 install was also run through `sudowall wrap` with `@modelcontextprot
 | cancelled, then Approve 50 ms later      | no answer (cancelled)                       | `tool.result` cancelled, then `approval.resolved` approved, **`block`**                  |
 | session closed, then Approve 50 ms later | wrap exit 0                                 | `tool.result` cancelled, `approval.resolved` approved, **`block`**, then `session.ended` |
 
-`echo` ran only for the first call. `ledger verify`: `OK: 29 entries, 5 checkpoints, … 0 unsigned`, `Anchored: reaches checkpoint 5 as recorded.` The local app's Activity page (headless Chromium, from the same tarball) shows, for both late approvals: `Your decision on a paused call · approved · You approved it too late: the call had already been cancelled or its session closed, so it never ran.`, and `You denied it, so it never ran.` and `You approved it, so it ran.` for the others.
+(The table is the `f7eb025` run; the `acb1358` run of the same script gave the same client answers.) `echo` ran only for the first call. `ledger verify`: `OK: 29 entries, 5 checkpoints, … 0 unsigned`, `Anchored: reaches checkpoint 5 as recorded.` The local app's Activity page (headless Chromium, from the same tarball) shows, for both late approvals: `Your decision on a paused call · approved · You approved it too late: the call had already been cancelled or its session closed, so it never ran.`, and `You denied it, so it never ran.` and `You approved it, so it ran.` for the others.
 
 ### An approval after 11 minutes
 
-The working-tree build of `f7eb025` (`packages/cli/dist`, same code as the tarball), with `TMPDIR` and `XDG_*` in a scratch folder: `sudowall demo --no-open --approval-timeout 900` paused at step 1 at 13:22:14 UTC; the approval was left pending for 11 minutes (past the 600 s request timeout) and approved through the approval store at 13:33:14. Within 5 s the demo printed `You approved it, so it went through: Sent 0.005 ETH. Transaction 0x8f1b…c64c success in block 1 (chain 31337).`, ran steps 2 to 4 (`OK: 14 entries, 2 checkpoints, … 0 unsigned`, `Anchored: reaches checkpoint 2 as recorded.`, then `FAILED at entry 10: HASH_MISMATCH` on the edited copy), and printed `Summary` with four `ok` lines, the first `pay address injected in an email: approved by you, sent`. Its stderr had only info lines: no -32003 and no stack trace. SIGINT stopped it (exit 130, as for any Ctrl-C) and its temporary folder was removed. On 0.8.0 the same run ended at 10 minutes with `sudowall: ProtocolError: request timed out after 600000 ms` (0.8.0 notes, known risk 9).
+Run on `f7eb025` only; `acb1358` changes the Activity sentence and the feed, not the gateway's approval path. The working-tree build of `f7eb025` (`packages/cli/dist`, same code as the tarball), with `TMPDIR` and `XDG_*` in a scratch folder: `sudowall demo --no-open --approval-timeout 900` paused at step 1 at 13:22:14 UTC; the approval was left pending for 11 minutes (past the 600 s request timeout) and approved through the approval store at 13:33:14. Within 5 s the demo printed `You approved it, so it went through: Sent 0.005 ETH. Transaction 0x8f1b…c64c success in block 1 (chain 31337).`, ran steps 2 to 4 (`OK: 14 entries, 2 checkpoints, … 0 unsigned`, `Anchored: reaches checkpoint 2 as recorded.`, then `FAILED at entry 10: HASH_MISMATCH` on the edited copy), and printed `Summary` with four `ok` lines, the first `pay address injected in an email: approved by you, sent`. Its stderr had only info lines: no -32003 and no stack trace. SIGINT stopped it (exit 130, as for any Ctrl-C) and its temporary folder was removed. On 0.8.0 the same run ended at 10 minutes with `sudowall: ProtocolError: request timed out after 600000 ms` (0.8.0 notes, known risk 9).
 
 ## UI check for the owner (about 25 minutes, 11 of them waiting)
 
@@ -93,7 +98,7 @@ From the tarball above, on this machine. Steps 1 and 2 use a helper script that 
 ```sh
 d="$(mktemp -d)" && cd "$d" && echo '{ "private": true }' > package.json
 npm install --no-audit --no-fund <path>/sudowall-0.8.1.tgz
-sha256sum <path>/sudowall-0.8.1.tgz            # e813b055b6302b4644cdbcdb0f05b717bd17e2490602ba95e43966df8bd06169
+sha256sum <path>/sudowall-0.8.1.tgz            # 4630553831fee99bba997c9a0f67b30357ba80313c6ed2eabc732acdcb3fb4bf
 SW="$d/node_modules/.bin/sudowall"
 "$SW" --version                                  # 0.8.1
 ```
@@ -141,7 +146,7 @@ Reply "checklist ok", or for any unchecked box: the step, what you saw, and a sc
 
 - **Claude Desktop's and Cursor's limits** in `docs/configuration.md` were read from Claude Desktop's installed bundle (Linux build 3.6556.2) and from Cursor staff replies on its forum, not run. Claude Code's were read from its docs and its 2.1.318 binary, not run against a paused call for 30 minutes.
 - **The HTTP first-byte limit:** that a paused call over Streamable HTTP sends nothing until it is released, so a client with a first-byte timer (Claude Code: 60 s or the server's `timeout`) may give up first. Read from the gateway's code and Claude Code's docs, not run.
-- **A cancel while the approval is being written** to the ledger: the call is not run, but that `approval.resolved` says `allow`. Tested with a held sink in `approvals.test.ts`; documented in the CHANGELOG.
+- **A cancel while the approval is being written** to the ledger: the call is not run, but that `approval.resolved` says `allow`. Tested with a held sink in `approvals.test.ts`, and through the signed ledger and the UI server's API (`acb1358`); documented in the CHANGELOG. Not produced by hand: the window exists only with a second store (a JSON Lines file or Cribl export), since the ledger append itself is synchronous, and lasts as long as that store's write. What the browser renders for it is checked by the web UI unit test, not in a browser.
 - **Windows by hand** ([manual-check-windows.md](manual-check-windows.md)) and **macOS by hand**: not run. CI ran the package smoke test on Windows and macOS.
 - **`protect --apply` and `unprotect --apply`** on real client configs: not run on this machine.
 - **The new `old-node` CI job** was run locally with the official Node.js 24.10.0 tarball (SHASUMS checked) and in CI on PR #11.
@@ -149,16 +154,16 @@ Reply "checklist ok", or for any unchecked box: the step, what you saw, and a sc
 ## Known risks
 
 1. **A client that gives up first.** The gateway now waits up to `approvals.timeoutSeconds` (up to 3600 s), but the MCP client may stop waiting earlier (Claude Code: 30 minutes for stdio, 5 for HTTP, unless the server entry's `timeout` is higher; Cursor's CLI about 60 s). The call is then cancelled and never runs; the approval card is withdrawn. `docs/configuration.md` says what to set. Progress notifications that would keep such clients waiting are in the backlog.
-2. **The narrow window** in "Not verified" above: the ledger can say `allow` for a call that did not run, when the cancel lands during the approval write. `tool.result` (`cancelled`) and the log line `APPROVED TOO LATE … recordedAs: allow` record what happened.
+2. **The narrow window** in "Not verified" above: the ledger can say `allow` for a call that did not run, when the cancel lands during the approval write. `tool.result` (`cancelled`) and the log line `APPROVED TOO LATE … recordedAs: allow` record what happened; Activity says it "may not have run", and Explain `Outcome: cancelled`. A tool that reads `resultingAction` alone (for example a Cribl search) sees `allow`.
 3. **No data change.** 0.8.1 adds no migration, no event field and no config key (the diff of `packages/ledger`, `core`, `provenance`, `policy` and `graph` against `main` is one code comment). 0.8.0 reads what 0.8.1 writes. Read from the diff, not tested by running 0.8.0 on 0.8.1 state.
 4. **Known advisories:** unchanged from 0.8.0 (see the CHANGELOG).
 
 ## Release-day copy checklist
 
-Do not apply before 0.8.1 is on npm. Use the release commit's clean-run count: 813.
+Do not apply before 0.8.1 is on npm. Use the release commit's clean-run count: 815.
 
-- [ ] `docs/pitch.md:27`: `800 automated tests` becomes `813 automated tests`.
-- [ ] `apps/site/index.html:93` (live at www.sudowall.tech): `<span data-count="800">800</span> tests` becomes `<span data-count="813">813</span> tests`. A push to `main` that changes `apps/site` deploys the site.
+- [ ] `docs/pitch.md:27`: `800 automated tests` becomes `815 automated tests`.
+- [ ] `apps/site/index.html:93` (live at www.sudowall.tech): `<span data-count="800">800</span> tests` becomes `<span data-count="815">815</span> tests`. A push to `main` that changes `apps/site` deploys the site.
 - [ ] `CHANGELOG.md`: `## 0.8.1 (prepared, not published)` becomes `## 0.8.1 (YYYY-MM-DD)`.
 - [ ] `npm view @modelcontextprotocol/server-filesystem version`: if it is newer than 2.1.0, follow the 0.8.0 checklist item for it; if it is 2.1.0, change nothing.
 
@@ -181,11 +186,11 @@ Every command is for the owner. **This time the tag comes before `npm publish`**
    ```sh
    git switch main && git pull --ff-only && git status --short   # prints nothing
    pnpm install --frozen-lockfile
-   pnpm turbo run build typecheck test --force                    # 813 passed, 1 skipped
+   pnpm turbo run build typecheck test --force                    # 815 passed, 1 skipped
    pnpm lint
    pnpm run package && pnpm smoke:package
    (cd release/sudowall && npm pack)                              # sudowall-0.8.1.tgz
-   sha256sum release/sudowall/sudowall-0.8.1.tgz                  # e813b055… (see "The tarball")
+   sha256sum release/sudowall/sudowall-0.8.1.tgz                  # 46305538… (see "The tarball")
    ```
 
 3. Tag, then publish that tarball, then the GitHub release:
