@@ -226,7 +226,7 @@ export function ActivityTable({
                 <td>
                   <span className={`badge ${f.resultingAction}`}>{f.outcome}</span>
                 </td>
-                <td>{approvalWords(f.outcome, f.resultingAction)}</td>
+                <td>{approvalWords(f.outcome, f.resultingAction, f.result)}</td>
               </tr>
             );
           }

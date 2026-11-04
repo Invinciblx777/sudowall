@@ -219,6 +219,12 @@ function feed(db: StateDb, limit: number, before?: number): FeedItem[] {
       outcome: e['outcome'],
       resultingAction: e['resultingAction'],
       channel: e['channel'],
+      /**
+       * The call's `tool.result` outcome; null while it runs. A call released after approval is
+       * recorded after this entry, so its result is always within the scanned range. It can
+       * still be `cancelled` here: a cancel that lands while the approval is written.
+       */
+      result: results.get(String(e['callEventId'])) ?? null,
     };
   });
 }

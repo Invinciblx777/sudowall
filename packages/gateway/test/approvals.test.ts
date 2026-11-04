@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { canonicalSha256, parseConfig, type Event } from '@sudowall/core';
@@ -5,8 +6,17 @@ import { openStateDb, type StateDb } from '@sudowall/ledger';
 import { ApprovalStore, DbApprovalChannel, type ApprovalChannel } from '../src/approvals.js';
 import { silentLogger } from '../src/log.js';
 import type { DecisionPipeline } from '../src/pipeline.js';
-import { MemorySink } from '../src/sinks.js';
+import {
+  FanoutSink,
+  LedgerSink,
+  MemorySink,
+  PreparingSink,
+  ValidatingSink,
+  type EventSink,
+} from '../src/sinks.js';
 import { DECISION_META_KEY } from '../src/session.js';
+import { GatewayStore } from '../src/store.js';
+import { startUiServer } from '../src/ui-server.js';
 import {
   CALL,
   handshake,
@@ -140,6 +150,40 @@ class HeldApprovalSink extends MemorySink {
         void super.write(event).then(resolve);
       };
     });
+  }
+}
+
+/**
+ * The gateway's own event path (`createSink`: validate, redact, then the signed ledger and a
+ * second store), with a second store that, as a JSON Lines file can, finishes `approval.resolved`
+ * only when the test says so. The ledger append itself is synchronous, as in production, so the
+ * approval is in the ledger before a cancel can arrive.
+ */
+class LedgerAndHeldSink extends MemorySink {
+  held: (() => void) | undefined;
+  private readonly chain: EventSink;
+  constructor(store: GatewayStore, maxStoredResultBytes: number) {
+    super();
+    const slow: EventSink = {
+      write: (e) =>
+        e.type === 'approval.resolved'
+          ? new Promise((resolve) => {
+              this.held = resolve;
+            })
+          : Promise.resolve(),
+      close: () => Promise.resolve(),
+    };
+    this.chain = new ValidatingSink(
+      new PreparingSink(
+        () => store.redactor(),
+        maxStoredResultBytes,
+        new FanoutSink([new LedgerSink(() => store.ledger()), slow]),
+      ),
+    );
+  }
+  override async write(event: Event): Promise<void> {
+    await this.chain.write(event);
+    await super.write(event);
   }
 }
 
@@ -492,5 +536,75 @@ describe('approvals and the request timeout', () => {
     expect(forwarded(rec)).toEqual([]);
     expect(upstreamCancels(rec)).toEqual([]);
     expect(ofType(h.events, 'tool.result')[0]?.outcome).toBe('cancelled');
+  });
+
+  it('that cancel, through the real ledger: Activity and Explain get the final outcome', async () => {
+    const dir = tempDir();
+    const paths = { dbPath: join(dir, 'state.db'), keyDir: join(dir, 'keys') };
+    const config = parseConfig({ schemaVersion: 1, upstreams: [rawUpstream('raw', {})] });
+    const gw = new GatewayStore(paths, config, silentLogger);
+    const sink = new LedgerAndHeldSink(gw, config.ledger.maxStoredResultBytes);
+    const { h, store, rec } = setup({}, undefined, { sink });
+    await handshake(h.client);
+    h.client.push(CALL(26, 'echo', '{"to":"0xabc"}'));
+    const [a] = await waitPending(store);
+    expect(
+      store.resolve(a?.id ?? '', 'approved', a?.argumentsSha256 ?? '', 'web-ui', Date.now()),
+    ).toBe('ok');
+    await until(() => sink.held !== undefined, 'the approval write');
+    h.client.push('{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":26}}');
+    await until(() => ofType(h.events, 'tool.result').length === 1, 'the cancelled result');
+    sink.held?.();
+    await until(() => ofType(h.events, 'approval.resolved').length === 1, 'the approval entry');
+    await sleep(100);
+    expect(forwarded(rec)).toEqual([]);
+    const callId = ofType(h.events, 'tool.call')[0]?.id ?? '';
+    gw.close();
+
+    const staticDir = join(dir, 'static');
+    mkdirSync(staticDir);
+    writeFileSync(join(staticDir, 'index.html'), '<!doctype html><title>t</title>');
+    const ui = await startUiServer({ ...paths, port: 0, staticDir, log: silentLogger });
+    try {
+      const api = async (path: string) => {
+        const r = await fetch(`http://127.0.0.1:${String(ui.port)}${path}`, {
+          headers: { Authorization: `Bearer ${ui.token}` },
+        });
+        expect(r.status).toBe(200);
+        return (await r.json()) as Record<string, unknown>;
+      };
+      // The race as the ledger has it: the approval says `allow`, the call's result `cancelled`.
+      const { feed } = (await api('/api/state')) as { feed: Record<string, unknown>[] };
+      expect(feed).toEqual([
+        expect.objectContaining({
+          type: 'approval.resolved',
+          callEventId: callId,
+          outcome: 'approved',
+          resultingAction: 'allow',
+          // How the call ended, so Activity never says "so it ran" for it.
+          result: 'cancelled',
+        }),
+        expect.objectContaining({
+          type: 'tool.call',
+          eventId: callId,
+          verdict: 'ask',
+          result: 'cancelled',
+        }),
+      ]);
+      // Explain (the incident report) shows the call's own outcome, not the approval's action.
+      const incident = (await api(`/api/incident/${callId}`)) as {
+        call: Record<string, unknown>;
+        ledger: { ok: boolean };
+      };
+      expect(incident.call).toMatchObject({
+        verdict: 'ask',
+        outcome: 'cancelled',
+        approval: { outcome: 'approved', channel: 'web-ui' },
+      });
+      expect(incident.call).not.toHaveProperty('resultingAction');
+      expect(incident.ledger.ok).toBe(true);
+    } finally {
+      await ui.close();
+    }
   });
 });

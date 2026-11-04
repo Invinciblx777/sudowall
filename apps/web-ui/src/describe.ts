@@ -91,16 +91,38 @@ export function plainReason(reason: string): string {
   return reason.replace(/(^|\.\s+)[a-z0-9]+(?:-[a-z0-9]+)+:\s/g, '$1');
 }
 
-/** "approved" / "denied" / "expired" -> a short sentence about the person's decision. */
-export function approvalWords(outcomeText: string, resultingAction: string): string {
+/**
+ * How a released call ended. `cancelled` is not "it ran": a cancel that lands while the approval
+ * is written stops the call before it is sent, and one after sending may stop it mid-run.
+ */
+function afterRelease(result: string | null): string {
+  if (result === 'cancelled') {
+    return 'the call was cancelled before it finished, so it may not have run';
+  }
+  return result === null ? 'it is still running' : ran(result);
+}
+
+/**
+ * "approved" / "denied" / "expired" -> a short sentence about the person's decision. `result` is
+ * the call's `tool.result` outcome (null while it runs): `resultingAction: allow` only says the
+ * gateway meant to release the call, not that it ran.
+ */
+export function approvalWords(
+  outcomeText: string,
+  resultingAction: string,
+  result: string | null,
+): string {
   if (outcomeText === 'approved') {
     // `block` after an approval: the call ended (cancelled, session closed) before it could run.
-    return resultingAction === 'allow'
-      ? 'You approved it, so it ran.'
-      : 'You approved it too late: the call had already been cancelled or its session closed, so it never ran.';
+    if (resultingAction !== 'allow') {
+      return 'You approved it too late: the call had already been cancelled or its session closed, so it never ran.';
+    }
+    if (result === 'ok') return 'You approved it, so it ran.';
+    if (result === 'cancelled') return `You approved it, but ${afterRelease(result)}.`;
+    return `You approved it; ${afterRelease(result)}.`;
   }
   if (outcomeText === 'denied') return 'You denied it, so it never ran.';
   return resultingAction === 'allow'
-    ? `${outcomeText}: it ran.`
+    ? `${outcomeText}: ${afterRelease(result)}.`
     : `${outcomeText}: nobody decided in time, so it never ran.`;
 }

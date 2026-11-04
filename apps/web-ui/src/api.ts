@@ -43,6 +43,8 @@ export type FeedItem =
       outcome: string;
       resultingAction: string;
       channel: string;
+      /** How the call ended (its `tool.result` outcome); null while it runs. */
+      result: string | null;
     };
 
 export interface State {
