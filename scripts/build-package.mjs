@@ -138,9 +138,9 @@ const pkg = {
   files: ['dist', 'assets', 'LICENSE', 'README.md'],
   engines: { node: '>=24.11.0' },
   os: ['darwin', 'linux', 'win32'],
-  repository: { type: 'git', url: 'git+https://github.com/ABDULMUNAFZ/sudowall.git' },
+  repository: { type: 'git', url: 'git+https://github.com/Invinciblx777/sudowall.git' },
   homepage: 'https://www.sudowall.tech/',
-  bugs: { url: 'https://github.com/ABDULMUNAFZ/sudowall/issues' },
+  bugs: { url: 'https://github.com/Invinciblx777/sudowall/issues' },
   keywords: [
     'ai-agents',
     'mcp',

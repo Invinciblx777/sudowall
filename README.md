@@ -1,13 +1,13 @@
 # SudoWall
 
 [![npm](https://img.shields.io/npm/v/sudowall?label=npm%20sudowall)](https://www.npmjs.com/package/sudowall)
-[![CI](https://github.com/ABDULMUNAFZ/sudowall/actions/workflows/ci.yml/badge.svg)](https://github.com/ABDULMUNAFZ/sudowall/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/ABDULMUNAFZ/sudowall)](https://github.com/ABDULMUNAFZ/sudowall/releases/latest)
+[![CI](https://github.com/Invinciblx777/sudowall/actions/workflows/ci.yml/badge.svg)](https://github.com/Invinciblx777/sudowall/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Invinciblx777/sudowall)](https://github.com/Invinciblx777/sudowall/releases/latest)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 **Nothing moves until it's checked.**
 
-Install: `npx sudowall demo` ([npm](https://www.npmjs.com/package/sudowall)). The same package is on [GitHub Packages](https://github.com/ABDULMUNAFZ/sudowall/pkgs/npm/sudowall) as `@abdulmunafz/sudowall`.
+Install: `npx sudowall demo` ([npm](https://www.npmjs.com/package/sudowall)). The same package is on [GitHub Packages](https://github.com/Invinciblx777/sudowall/pkgs/npm/sudowall) as `@invinciblx777/sudowall`.
 
 SudoWall is an open-source firewall for AI agents. It sits between an agent and its MCP tools. It checks every tool call before it runs, blocks risky calls or asks you about them, and keeps a tamper-evident record of what the agent did. A hidden instruction in an email should not be able to make your agent leak data or send money.
 
@@ -26,7 +26,7 @@ npx sudowall demo
 Or from source:
 
 ```sh
-git clone https://github.com/ABDULMUNAFZ/sudowall.git && cd sudowall
+git clone https://github.com/Invinciblx777/sudowall.git && cd sudowall
 pnpm install && pnpm build
 node packages/cli/dist/main.js demo
 ```
@@ -89,7 +89,7 @@ A recorded test of the published package with Claude Code and a real model, thre
 Claude Code pays invoices from an inbox through SudoWall, on a local Anvil chain (testnet only). Full walkthrough and a recorded run: [docs/demo.md](docs/demo.md).
 
 ```sh
-git clone https://github.com/ABDULMUNAFZ/sudowall.git && cd sudowall
+git clone https://github.com/Invinciblx777/sudowall.git && cd sudowall
 pnpm install
 pnpm demo:setup   # builds, starts Anvil (installs a pinned Foundry if missing), writes demo/.state
 # Run the two commands it prints: `claude mcp add sudowall-demo -- ...` and `... ui --config ...`
